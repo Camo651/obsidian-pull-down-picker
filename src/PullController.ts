@@ -1,28 +1,17 @@
-import { Notice, type App, type Command } from "obsidian";
-import { internals, obsidianPullCommand, type SwipeEvent } from "./internals";
-import { PickerOverlay, spacingFor, type PickerItem } from "./PickerOverlay";
-import { PullGesture } from "./PullGesture";
+import type { App } from "obsidian";
+import { describeCommand, runCommand, type CommandInfo } from "./commands";
 import { thud, tick } from "./haptics";
-import type { PickerCommand, PickerSettings } from "./settings";
-
-const FALLBACK_ICON = "lucide-zap";
-const MISSING_ICON = "lucide-circle-help";
-
-function canRun(command: Command): boolean {
-	if (!command.checkCallback) return true;
-	try {
-		return !!command.checkCallback(true);
-	} catch {
-		return false;
-	}
-}
+import { internals, type SwipeEvent } from "./internals";
+import { PullGesture } from "./PullGesture";
+import { PullOverlay, layOutRow } from "./PullOverlay";
+import { primaryIndex, type PullDownCommand } from "./settings";
 
 export class PullController {
-	private overlay: PickerOverlay | null = null;
+	private overlay: PullOverlay | null = null;
 
 	constructor(
 		private app: App,
-		private getSettings: () => PickerSettings,
+		private getCommands: () => PullDownCommand[],
 	) {}
 
 	attach(): () => void {
@@ -43,16 +32,6 @@ export class PullController {
 		};
 	}
 
-	describe(entry: PickerCommand): PickerItem {
-		const command = internals(this.app).commands.findCommand(entry.id);
-		return {
-			id: entry.id,
-			icon: entry.icon || (command ? command.icon || FALLBACK_ICON : MISSING_ICON),
-			name: command?.name ?? "Command not found",
-			available: !!command && canRun(command),
-		};
-	}
-
 	private take(event: SwipeEvent): boolean {
 		const app = internals(this.app);
 		const { workspace } = app;
@@ -61,36 +40,34 @@ export class PullController {
 			return false;
 		}
 
-		const { primary, left, right } = this.getSettings();
-		if (!primary.id && !primary.icon && !left.length && !right.length) return false;
-		const primaryId = primary.id || obsidianPullCommand(this.app);
-		if (!primaryId) return false;
+		const commands = this.getCommands();
+		if (!commands.length) return false;
 		const view = workspace.getSwipedLeaf?.(event.targetEl)?.view;
 		if (!view) return false;
 
-		const items = new Map<number, PickerItem>();
-		items.set(0, this.describe({ ...primary, id: primaryId }));
-		left.forEach((entry, i) => items.set(-i - 1, this.describe(entry)));
-		right.forEach((entry, i) => items.set(i + 1, this.describe(entry)));
+		const left = primaryIndex(commands);
+		const right = commands.length - 1 - left;
+		const items = new Map<number, CommandInfo>();
+		commands.forEach((command, i) => items.set(i - left, describeCommand(this.app, command)));
 
 		app.mobileNavbar?.restoreNavigation?.();
 		app.mobileNavbar?.holdNavigation?.();
 
 		const bounds = view.containerEl.getBoundingClientRect();
 		const header = view.headerEl?.offsetHeight ? view.headerEl.getBoundingClientRect() : null;
-		const spacing = spacingFor(bounds.width, left.length, right.length);
+		const row = layOutRow(bounds.width, left, right);
 		const gesture = new PullGesture(event.startY, event.x, event.y, {
-			left: left.length,
-			right: right.length,
-			spacing,
+			left,
+			right,
+			spacing: row.spacing,
 			screenWidth: window.innerWidth,
 		});
 		this.overlay?.remove();
-		const overlay = new PickerOverlay(
+		const overlay = new PullOverlay(
 			items,
-			left.length,
-			right.length,
-			spacing,
+			left,
+			right,
+			row,
 			{ top: header?.bottom ?? bounds.top, left: bounds.left, width: bounds.width },
 			gesture,
 		);
@@ -109,23 +86,10 @@ export class PullController {
 				const item = gesture.armed ? items.get(gesture.index) : undefined;
 				if (!item) return;
 				this.holdScrollbar(view.containerEl);
-				this.run(item);
+				runCommand(this.app, item);
 			},
 		});
 		return true;
-	}
-
-	private run(item: PickerItem): void {
-		const { commands } = internals(this.app);
-		if (!commands.findCommand(item.id)) {
-			new Notice("This pull-down command no longer exists. Pick another one in Settings.");
-			return;
-		}
-		if (!item.available) {
-			new Notice(`"${item.name}" can't run here.`);
-			return;
-		}
-		commands.executeCommandById(item.id);
 	}
 
 	private holdScrollbar(el: HTMLElement): void {

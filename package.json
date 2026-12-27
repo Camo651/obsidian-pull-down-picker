@@ -1,8 +1,8 @@
 {
-  "name": "obsidian-pull-down-picker",
-  "version": "1.0.0",
+  "name": "obsidian-quick-actions",
+  "version": "1.1.0",
   "private": true,
-  "description": "Pull down on a note, then slide sideways to pick from more commands.",
+  "description": "Pick what the pull-down gesture and the + button do on mobile.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",

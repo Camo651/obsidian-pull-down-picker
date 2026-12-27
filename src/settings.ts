@@ -1,38 +1,69 @@
-export const MAX_PER_SIDE = 4;
+export const MAX_PULL_DOWN = 9;
 
-export interface PickerCommand {
+export interface ActionCommand {
 	id: string;
 	icon?: string;
 }
 
-export interface PickerSettings {
-	primary: PickerCommand;
-	left: PickerCommand[];
-	right: PickerCommand[];
+export interface PullDownCommand extends ActionCommand {
+	primary?: boolean;
 }
 
-export type Side = "left" | "right";
-
-function readCommand(raw: unknown): PickerCommand | null {
-	if (!raw || typeof raw !== "object") return null;
-	const { id, icon } = raw as Record<string, unknown>;
-	if (typeof id !== "string") return null;
-	return typeof icon === "string" && icon ? { id, icon } : { id };
+export interface QuickActionsSettings {
+	pullDown: PullDownCommand[];
+	newMenu: ActionCommand[];
 }
 
-function readSide(raw: unknown, fallback: PickerCommand[]): PickerCommand[] {
-	if (!Array.isArray(raw)) return fallback;
-	return raw
-		.map(readCommand)
-		.filter((c): c is PickerCommand => !!c && c.id !== "")
-		.slice(0, MAX_PER_SIDE);
+type Raw = Record<string, unknown>;
+
+function readCommands(raw: unknown): PullDownCommand[] {
+	if (!Array.isArray(raw)) return [];
+	return raw.flatMap((entry: unknown) => {
+		if (!entry || typeof entry !== "object") return [];
+		const { id, icon, primary } = entry as Raw;
+		if (typeof id !== "string" || !id) return [];
+		const command: PullDownCommand = { id };
+		if (typeof icon === "string" && icon) command.icon = icon;
+		if (primary === true) command.primary = true;
+		return [command];
+	});
 }
 
-export function readSettings(raw: unknown): PickerSettings {
-	const data = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-	return {
-		primary: readCommand(data.primary) ?? { id: "" },
-		left: readSide(data.left, [{ id: "switcher:open" }]),
-		right: readSide(data.right, [{ id: "command-palette:open" }]),
-	};
+function readFirstVersion(data: Raw, obsidianCommand: string): PullDownCommand[] {
+	const primary = readCommands([data.primary])[0] ?? { id: obsidianCommand };
+	return [
+		...readCommands(data.left).reverse(),
+		{ ...primary, primary: true },
+		...readCommands(data.right),
+	];
+}
+
+export function setPrimary(list: PullDownCommand[], index: number): void {
+	list.forEach((command, i) => {
+		if (i === index) command.primary = true;
+		else delete command.primary;
+	});
+}
+
+export function primaryIndex(list: PullDownCommand[]): number {
+	return Math.max(0, list.findIndex((command) => command.primary));
+}
+
+export function removePullDown(list: PullDownCommand[], index: number): void {
+	const primary = primaryIndex(list);
+	list.splice(index, 1);
+	const next = index < primary ? primary - 1 : Math.min(primary, list.length - 1);
+	setPrimary(list, next);
+}
+
+export function readSettings(raw: unknown, obsidianCommand: string): QuickActionsSettings {
+	const data = (raw && typeof raw === "object" ? raw : {}) as Raw;
+	const fallback = obsidianCommand || "command-palette:open";
+	let pullDown: PullDownCommand[];
+	if (Array.isArray(data.pullDown)) pullDown = readCommands(data.pullDown);
+	else if (data.primary) pullDown = readFirstVersion(data, fallback);
+	else pullDown = readCommands([{ id: "switcher:open" }, { id: fallback, primary: true }, { id: "global-search:open" }]);
+	pullDown = pullDown.slice(0, MAX_PULL_DOWN);
+	setPrimary(pullDown, primaryIndex(pullDown));
+	return { pullDown, newMenu: readCommands(data.newMenu).map(({ id, icon }) => (icon ? { id, icon } : { id })) };
 }
