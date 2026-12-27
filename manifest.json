@@ -1,0 +1,10 @@
+{
+  "id": "pull-down-picker",
+  "name": "Pull-down Picker",
+  "version": "1.0.0",
+  "minAppVersion": "1.16.0",
+  "description": "Pull down on a note, then slide sideways to pick from more commands.",
+  "author": "Camo651",
+  "authorUrl": "https://github.com/Camo651",
+  "isDesktopOnly": false
+}
