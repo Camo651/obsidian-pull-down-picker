@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import { describeCommand, runCommand, type CommandInfo } from "./commands";
-import { thud, tick } from "./haptics";
+import { thud, tick } from "obsidian-ui-kit/dom";
 import { internals, type SwipeEvent } from "./internals";
 import { PullGesture } from "./PullGesture";
 import { PullOverlay, layOutRow } from "./PullOverlay";
