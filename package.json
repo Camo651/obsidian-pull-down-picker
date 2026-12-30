@@ -17,5 +17,8 @@
     "obsidian": "latest",
     "tslib": "^2.8.0",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "obsidian-ui-kit": "github:Camo651/obsidian-ui-kit#5dcfa9ce4b85be9f3a127d8cf45b7c4c76aa8c73"
   }
 }
